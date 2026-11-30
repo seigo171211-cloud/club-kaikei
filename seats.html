@@ -21,7 +21,7 @@ html.light{
   --line:#e1e3e7;--line2:#cfd3d9;--text:#17191d;--muted:#69707b;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);
+html,body{margin:0;background:var(--bg);overflow:hidden;color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;line-height:1.5}
 header{max-width:1180px;margin:0 auto;padding:18px 16px 0}
 .header-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -111,7 +111,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:2px s
 .data-io{display:flex;gap:14px;justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
 .link-btn{background:none!important;border:0!important;padding:0!important;color:var(--muted)!important;font-size:11px!important;font-weight:600;cursor:pointer;text-decoration:underline}
 footer{display:none}
-#captureArea{position:absolute;left:-9999px;top:0;width:820px}
+#captureArea{position:fixed;left:-9999px;top:0;width:820px}
 #mobilePreviewOverlay{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:10px}
 .mobile-preview-shell{width:min(100%,520px);height:min(100%,900px);background:#08090b;border:1px solid #353b45;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
 .mobile-preview-toolbar{height:52px;flex:none;background:#101216;border-bottom:1px solid #292e36;color:#f4f5f7;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px 0 14px;font-size:13px}
@@ -255,7 +255,7 @@ footer{display:none}
   <div class="row">
     <button id="randomAssignBtn" class="secondary">ランダム配置</button>
     <button id="genderBalancedAssignBtn" class="secondary">男女均等に配置</button>
-    <span class="small">名前をドラッグ、または枠を選んで移動できます</span>
+    <span class="small" id="dragHint">名前をドラッグ、または枠を選んで移動できます</span>
   </div>
 
   <div id="assignGrid" class="cards-grid"></div>
@@ -580,6 +580,7 @@ function renderSteps() {
 }
 
 function showPanelForCurrentStep() {
+  scrollHostTop();
   renderSteps();
   updateSaveButtons();
   
@@ -1188,6 +1189,9 @@ function renderAssignGrid() {
     });
   }
 
+  // スマホではドラッグ操作がスクロールを妨げるため無効にし、枠の選択で割り振る
+  if (isTouch()) $('stepAssign').querySelectorAll('[draggable="true"]').forEach(el => { el.draggable = false; });
+
   // 未割り当て領域をドロップターゲットにする (配置済みからの解除)
   const unContainer = $('unassignedContainer');
   unContainer.ondragover = e => { e.preventDefault(); unContainer.classList.add('drop-target'); };
@@ -1469,39 +1473,62 @@ $('copyBtn').onclick = async () => {
 
 // --- 出力（HTML・画像・スマホ表示）：会計アプリと同じデザイン ---
 const RESULT_CSS = `
-.result-sheet{background:#08090b;color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;padding:32px;box-sizing:border-box;line-height:1.45}
+.result-sheet{background:#fff;color:#17191d;font-family:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;padding:56px 52px 52px;box-sizing:border-box;line-height:1.4}
 .result-sheet *{box-sizing:border-box}
-.result-sheet .cap-title{font-size:26px;font-weight:800;display:flex;align-items:center;gap:12px;letter-spacing:.02em}
-.result-sheet .cap-title::before{content:"";display:inline-block;width:7px;height:26px;border-radius:5px;background:#e32636;flex:none}
-.result-sheet .cap-date{color:#969ca6;font-size:13px;margin:6px 0 22px 19px}
-.result-sheet .cap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.result-sheet .cap-card{background:#101216;border:1px solid #292e36;border-radius:13px;overflow:hidden}
-.result-sheet .cap-head{padding:12px 14px;border-bottom:1px solid #292e36;display:flex;align-items:center;gap:10px}
-.result-sheet .cap-label{font-size:10px;font-weight:800;letter-spacing:.12em;color:#ff4b5b;flex:none}
-.result-sheet .cap-name{font-size:17px;font-weight:750;flex:1;min-width:0;overflow-wrap:anywhere}
-.result-sheet .cap-count{font-size:11px;color:#969ca6;flex:none}
-.result-sheet .cap-body{padding:10px;display:flex;flex-direction:column;gap:6px}
-.result-sheet .cap-item{background:#15181d;border:1px solid #23272e;border-radius:9px;padding:9px 12px;font-weight:650;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.result-sheet .cap-tag{font-size:10px;font-weight:800;color:#fff;background:#e32636;border-radius:20px;padding:2px 8px;white-space:nowrap}
-.result-sheet .cap-empty{color:#6b717b;font-size:13px;text-align:center;padding:10px}
-.result-sheet .cap-foot{color:#6b717b;font-size:11px;text-align:right;margin-top:16px}
-.result-sheet.compact{padding:16px}
-.result-sheet.compact .cap-title{font-size:19px;gap:8px}
-.result-sheet.compact .cap-title::before{width:5px;height:19px}
-.result-sheet.compact .cap-date{font-size:10px;margin:3px 0 12px 13px}
-.result-sheet.compact .cap-grid{gap:7px}
-.result-sheet.compact .cap-card{border-radius:9px}
-.result-sheet.compact .cap-head{padding:7px 8px;gap:6px}
-.result-sheet.compact .cap-label{font-size:7.5px}
-.result-sheet.compact .cap-name{font-size:12px}
-.result-sheet.compact .cap-count{font-size:9px}
-.result-sheet.compact .cap-body{padding:5px;gap:3px}
-.result-sheet.compact .cap-item{padding:4px 7px;font-size:10.5px;border-radius:5px}
-.result-sheet.compact .cap-tag{font-size:8px;padding:1px 5px}
-.result-sheet.compact .cap-empty{font-size:9px;padding:4px}
-.result-sheet.compact .cap-foot{font-size:8px;margin-top:8px}
+.result-sheet .cap-top{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;margin:0 0 44px}
+.result-sheet .cap-title{margin:0;font-size:40px;font-weight:800;letter-spacing:.02em;line-height:1.2}
+.result-sheet .cap-date{font-size:17px;color:#8a8f98}
+.result-sheet .cap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:52px;row-gap:42px;align-items:start}
+.result-sheet .cap-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:3px solid #17191d;position:relative}
+.result-sheet .cap-head::after{content:"";position:absolute;left:0;bottom:-3px;width:44px;height:3px;background:#e32636}
+.result-sheet .cap-name{font-size:24px;font-weight:800;overflow-wrap:anywhere}
+.result-sheet .cap-count{font-size:13px;color:#8a8f98;flex:none}
+.result-sheet .cap-list{list-style:none;margin:10px 0 0;padding:0}
+.result-sheet .cap-item{font-size:21px;padding:9px 0;display:flex;align-items:center;gap:10px}
+.result-sheet .cap-tag{font-size:11px;font-weight:700;color:#e32636;border:1px solid #e32636;border-radius:20px;padding:1px 8px;line-height:1.5}
+.result-sheet .cap-empty{font-size:14px;color:#a0a5ad;padding:10px 0}
+.result-sheet.compact{padding:24px 20px 22px}
+.result-sheet.compact .cap-top{gap:9px;margin-bottom:18px}
+.result-sheet.compact .cap-title{font-size:22px}
+.result-sheet.compact .cap-date{font-size:10px}
+.result-sheet.compact .cap-grid{column-gap:18px;row-gap:16px}
+.result-sheet.compact .cap-head{padding-bottom:4px;border-bottom-width:2px}
+.result-sheet.compact .cap-head::after{height:2px;bottom:-2px;width:24px}
+.result-sheet.compact .cap-name{font-size:13px}
+.result-sheet.compact .cap-count{font-size:8px}
+.result-sheet.compact .cap-list{margin-top:4px}
+.result-sheet.compact .cap-item{font-size:11.5px;padding:3.5px 0;gap:5px}
+.result-sheet.compact .cap-tag{font-size:7px;padding:0 5px}
+.result-sheet.compact .cap-empty{font-size:8px;padding:4px 0}
 `;
+// 結果表示・画像保存の画面（親ページ側に表示する）
+const OVERLAY_CSS = `
+#mobilePreviewOverlay{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:10px;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif}
+#mobilePreviewOverlay *{box-sizing:border-box}
+#mobilePreviewOverlay .mobile-preview-shell{width:min(100%,520px);height:min(100%,900px);background:#101216;border:1px solid #353b45;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+#mobilePreviewOverlay .mobile-preview-toolbar{height:52px;flex:none;background:#101216;border-bottom:1px solid #292e36;color:#f4f5f7;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px 0 14px;font-size:13px}
+#mobilePreviewOverlay .tb-title{display:flex;flex-direction:column;min-width:0}
+#mobilePreviewOverlay .tb-title span{font-size:10px;color:#969ca6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mobilePreviewOverlay .tb-actions{display:flex;gap:6px;flex:none}
+#mobilePreviewOverlay button{border:1px solid #353b45;border-radius:9px;background:#15181d;color:#f4f5f7;padding:7px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+#mobilePreviewOverlay button.primary-btn{background:#e32636;border-color:#e32636;color:#fff}
+#mobilePreviewOverlay button:disabled{opacity:.5}
+#mobilePreviewOverlay .mobile-preview-viewport{position:relative;flex:1;overflow:auto;background:#e9eaed;-webkit-overflow-scrolling:touch}
+#mobilePreviewOverlay .mobile-preview-canvas{width:390px;transform-origin:top left;box-shadow:0 4px 20px rgba(0,0,0,.12)}
+#mobilePreviewOverlay .image-preview{display:block;max-width:100%;margin:0 auto}
+#mobilePreviewOverlay .preview-hint{color:#69707b;font-size:11px;text-align:center;padding:10px}
+`;
+function hostDoc() { try { return window.parent !== window ? window.parent.document : document; } catch (e) { return document; } }
 document.head.insertAdjacentHTML('beforeend', `<style>${RESULT_CSS}</style>`);
+(function () {
+  const hd = hostDoc();
+  if (!hd.getElementById('seatOverlayStyle')) {
+    const st = hd.createElement('style');
+    st.id = 'seatOverlayStyle';
+    st.textContent = RESULT_CSS + OVERLAY_CSS;
+    hd.head.appendChild(st);
+  }
+})();
 
 function resultData() {
   const isCar = state.mode === 'car', isMeal = state.mode === 'meal';
@@ -1526,15 +1553,15 @@ function resultData() {
   const d = new Date();
   const dateStr = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
   const titleInput = ($('saveTitleInput') && $('saveTitleInput').value.trim()) || '';
-  return { title, heading: titleInput || `${title}結果`, label, empty, groups, dateStr, fileBase: `${title}結果_${dateStr}` };
+  return { title, heading: titleInput || title, label, empty, groups, dateStr, fileBase: `${title}結果_${dateStr}` };
 }
 function resultMarkup(rd) {
   const cards = rd.groups.map(g => `
     <div class="cap-card">
-      <div class="cap-head"><span class="cap-label">${rd.label}</span><span class="cap-name">${escapeHtml(g.name)}</span><span class="cap-count">${g.members.length}名</span></div>
-      <div class="cap-body">${g.members.length ? g.members.map(m => `<div class="cap-item"><span>${escapeHtml(m.name)}</span>${m.tag ? `<span class="cap-tag">${m.tag}</span>` : ''}</div>`).join('') : `<div class="cap-empty">${rd.empty}</div>`}</div>
+      <div class="cap-head"><span class="cap-name">${escapeHtml(g.name)}</span><span class="cap-count">${g.members.length}名</span></div>
+      ${g.members.length ? `<ul class="cap-list">${g.members.map(m => `<li class="cap-item"><span>${escapeHtml(m.name)}</span>${m.tag ? `<span class="cap-tag">${m.tag}</span>` : ''}</li>`).join('')}</ul>` : `<div class="cap-empty">${rd.empty}</div>`}
     </div>`).join('');
-  return `<div class="cap-title">${escapeHtml(rd.heading)}</div><div class="cap-date">${rd.dateStr}・${rd.groups.length}グループ</div><div class="cap-grid">${cards}</div><div class="cap-foot">部活会計管理・席割り決定モード</div>`;
+  return `<div class="cap-top"><h1 class="cap-title">${escapeHtml(rd.heading)}</h1><span class="cap-date">${rd.dateStr}</span></div><div class="cap-grid">${cards}</div>`;
 }
 function isTouch() { return navigator.maxTouchPoints > 0 || /iPhone|iPad|Android/i.test(navigator.userAgent); }
 async function saveBlob(blob, filename) {
@@ -1557,26 +1584,31 @@ async function renderPng(markup, width, compact) {
   area.className = 'result-sheet' + (compact ? ' compact' : '');
   area.innerHTML = markup;
   try {
-    const canvas = await html2canvas(area, { scale: compact ? 3 : 2, backgroundColor: '#08090b', logging: false });
+    const canvas = await html2canvas(area, { scale: compact ? 3 : 2, backgroundColor: '#ffffff', logging: false });
     return await new Promise(res => canvas.toBlob(res, 'image/png'));
   } finally {
     area.innerHTML = ''; area.className = '';
   }
 }
 function openOverlay(title, sub, bodyHtml, actions) {
-  const overlay = document.createElement('div');
+  const hd = hostDoc();
+  const overlay = hd.createElement('div');
   overlay.id = 'mobilePreviewOverlay';
   overlay.innerHTML = `
     <div class="mobile-preview-shell">
       <div class="mobile-preview-toolbar">
-        <div class="tb-title"><b>${title}</b><span>${sub}</span></div>
+        <div class="tb-title"><b>${title}</b><span>${escapeHtml(sub)}</span></div>
         <div class="tb-actions">${actions || ''}<button class="ov-close">閉じる</button></div>
       </div>
       <div class="mobile-preview-viewport">${bodyHtml}</div>
     </div>`;
-  document.body.appendChild(overlay);
-  overlay.querySelector('.ov-close').onclick = () => overlay.remove();
-  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  const prevOverflow = hd.body.style.overflow;
+  hd.body.style.overflow = 'hidden';
+  hd.body.appendChild(overlay);
+  const close = () => { overlay.remove(); hd.body.style.overflow = prevOverflow; };
+  overlay.querySelector('.ov-close').onclick = () => close();
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.querySelector('.ov-close').onclick(); });
+  overlay.closeOverlay = close;
   return overlay;
 }
 function showImagePreview(blob, filename) {
@@ -1595,12 +1627,14 @@ $('downloadHtmlBtn').onclick = () => {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;800&display=swap" rel="stylesheet">
 <title>${escapeHtml(rd.heading)} - ${rd.dateStr}</title>
 <style>
-html,body{margin:0;background:#08090b}
+html,body{margin:0;background:#fff}
 ${RESULT_CSS}
 .result-sheet{max-width:960px;margin:0 auto;min-height:100vh}
-@media(max-width:600px){.result-sheet{padding:20px 14px}.result-sheet .cap-grid{grid-template-columns:1fr}.result-sheet .cap-title{font-size:22px}}
+@media(max-width:600px){.result-sheet{padding:32px 22px}.result-sheet .cap-top{margin-bottom:28px}.result-sheet .cap-title{font-size:30px}.result-sheet .cap-grid{column-gap:24px;row-gap:30px}.result-sheet .cap-name{font-size:19px}.result-sheet .cap-item{font-size:17px;padding:7px 0}}
 </style>
 </head>
 <body><div class="result-sheet">${resultMarkup(rd)}</div></body>
@@ -1654,7 +1688,7 @@ $('mobilePreviewBtn').onclick = () => {
     const b = e.currentTarget; b.disabled = true; b.textContent = '作成中…';
     try {
       const blob = await renderPng(markup, 390, true);
-      ov.remove();
+      ov.closeOverlay();
       if (blob) showImagePreview(blob, `${rd.fileBase}_スマホ.png`);
     } catch (err) { console.error(err); alert('画像の作成に失敗しました。'); b.disabled = false; b.textContent = '画像で保存'; }
   };
@@ -1739,8 +1773,34 @@ function syncTheme() {
   } catch (e) {}
 }
 
+// iPhone では iframe の中と外の二重スクロールで画面が動かなくなることがあるため、
+// iframe の高さを中身に合わせて伸ばし、スクロールは親ページだけで行う
+function fitFrameHeight() {
+  try {
+    const f = window.frameElement;
+    if (!f) return;
+    const h = Math.ceil(document.body.scrollHeight);
+    if (Math.abs((parseFloat(f.style.height) || 0) - h) > 1) f.style.height = h + 'px';
+  } catch (e) {}
+}
+function scrollHostTop() {
+  try {
+    const f = window.frameElement;
+    if (!f) return;
+    const top = f.getBoundingClientRect().top;
+    if (top < 0) window.parent.scrollBy(0, top - 8);
+  } catch (e) {}
+}
+let fitQueued = false;
+function queueFit() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitFrameHeight(); }); }
+if (window.ResizeObserver) new ResizeObserver(queueFit).observe(document.body);
+new MutationObserver(queueFit).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+window.addEventListener('load', () => setTimeout(fitFrameHeight, 0));
+setInterval(fitFrameHeight, 1000); // 念のための定期チェック
+
 // Initial Load execution
 window.onload = () => {
+  if (isTouch()) $('dragHint').textContent = '枠をタップして名前を選べます';
   syncTheme();
   if (getClubMembers()) $('importClubMembersBtn').style.display = 'inline-flex';
   loadMembersFromStorage();

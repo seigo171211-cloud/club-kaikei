@@ -308,12 +308,12 @@ body.readonly .check,body.readonly #accountantBtn{pointer-events:none}
 body:not(.readonly) .view-only{display:none!important}
 .mobile-settings{max-height:calc(100vh - 160px);overflow-y:auto}
 /* 席割り決定モード */
-.seats-frame{display:block;width:100%;height:calc(100vh - 72px - 32px);border:0;border-radius:13px;background:transparent}
+.seats-frame{display:block;width:100%;min-height:calc(100vh - 72px - 32px);border:0;border-radius:13px;background:transparent}
 body.on-seats #statusBar{display:none}
 body.on-seats .main{padding-top:10px;padding-bottom:10px}
 @media(max-width:900px){
   body.on-seats .main{padding:0 0 calc(67px + env(safe-area-inset-bottom))}
-  .seats-frame{height:calc(100dvh - 56px - 67px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);border-radius:0}
+  .seats-frame{min-height:calc(100dvh - 56px - 67px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);border-radius:0}
 }
 </style>
 </head>
@@ -448,7 +448,7 @@ body.on-seats .main{padding-top:10px;padding-bottom:10px}
   </div>
 
   <div id="page-seats" class="page hidden">
-    <iframe id="seatsFrame" class="seats-frame" title="席割り決定モード" data-src="seats.html"></iframe>
+    <iframe id="seatsFrame" class="seats-frame" title="席割り決定モード" data-src="seats.html" scrolling="no"></iframe>
   </div>
 
   <div id="page-members" class="page hidden">
