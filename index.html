@@ -1470,7 +1470,31 @@ async function putGithubFile(gh,filePath,contentB64,message){
   else if(g.status!==404)throw new Error(`現在のファイルを取得できませんでした（${g.status}）`);
   const r=await fetch(api,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
     body:JSON.stringify({message:message||('会計データを更新 '+fmtTime(Date.now())),content:contentB64,branch:gh.branch,...(sha?{sha}:{})})});
-  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(_){}throw new Error(`GitHubエラー（${r.status}）${m}`)}
+  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(_){}throw new Error(ghErrorText(r.status,m))}
+}
+// トークンに紛れ込みやすい空白・改行・ゼロ幅文字などを取り除く
+function cleanToken(t){return String(t||'').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g,'')}
+function ghErrorText(status,m){
+  const tail=m?`\n（GitHubからのメッセージ: ${m}）`:'';
+  if(status===401)return `トークンが無効か、有効期限が切れています（401）。新しいトークンを作成して登録し直してください。${tail}`;
+  if(status===403)return `トークンに書き込み権限がありません（403）。Repository permissions の「Contents」を「Read and write」にしたトークンを作り直してください。${tail}`;
+  if(status===404)return `リポジトリが見つかりません（404）。ユーザー名・リポジトリ名が正しいか、トークン作成時に「Only select repositories」でこのリポジトリを選んだか確認してください。${tail}`;
+  if(status===409||status===422)return `GitHubへの書き込みが競合しました（${status}）。少し待ってからもう一度お試しください。${tail}`;
+  return `GitHubエラー（${status}）${tail}`;
+}
+// トークンでリポジトリに書き込めるか確認する（ファイルは変更しない）
+async function testGithubToken(g){
+  if(!g.token)throw new Error('トークンが入力されていません。');
+  if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(g.token))throw new Error('トークンの形式が正しくありません。「github_pat_」で始まる文字列を、前後を欠けさせずにそのまま貼り付けてください。');
+  const headers={Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  let r;
+  try{r=await fetch(`https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}?t=${Date.now()}`,{headers,cache:'no-store'})}
+  catch(_){throw new Error('GitHubに接続できませんでした。通信環境を確認してください。')}
+  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(_){}throw new Error(ghErrorText(r.status,m))}
+  const info=await r.json();
+  if(info.permissions&&!info.permissions.push)throw new Error(ghErrorText(403,''));
+  const exp=r.headers.get('github-authentication-token-expiration');
+  return {expires:exp||''};
 }
 function openGithubSettings(){
   if(!requireEdit())return;
@@ -1483,24 +1507,48 @@ function openGithubSettings(){
       <div class="field"><label>リポジトリ名</label><input id="ghRepo" value="${esc(g.repo)}" autocapitalize="off" autocorrect="off"></div>
       <div class="field"><label>ブランチ</label><input id="ghBranch" value="${esc(g.branch)}" autocapitalize="off" autocorrect="off"></div>
       <div class="field"><label>ファイル</label><input id="ghPath" value="${esc(g.path)}" autocapitalize="off" autocorrect="off"></div>
-      <div class="field full"><label>アクセストークン ${g.token?'（登録済み・変更する場合のみ入力）':''}</label><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_..."></div>
+      <div class="field full"><label>アクセストークン ${g.token?'（登録済み・変更する場合のみ入力）':''}</label><input id="ghToken" name="gh-access-token" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="github_pat_..."></div>
     </div>
     <div class="modal-tip">トークンの作り方：<br>
       ① <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--accent3)">GitHubのトークン作成ページ</a>を開く<br>
       ② Repository access →「Only select repositories」でこのリポジトリだけを選ぶ<br>
       ③ Permissions → Repository permissions →「Contents」を「Read and write」にする<br>
-      ④ 作成されたトークンをコピーして上に貼り付ける</div>
+      ④ 作成されたトークンをコピーして上に貼り付け、「保存」を押す（保存時に書き込みできるか自動で確認します）<br>
+      ※トークンには有効期限があります（初期設定は30日）。期限が切れると公開できなくなるので、作成時に「Expiration」を長め（例：1年）にしておくと安心です。</div>
   </div>
-  <div class="modal-foot">${g.token?'<button class="btn danger" onclick="clearGhToken()">トークンを削除</button>':''}<button class="btn outline" onclick="closeModal()">キャンセル</button><button class="btn green" onclick="saveGithubSettings()">保存</button></div>`;
+  <div class="modal-foot">${g.token?'<button class="btn danger" onclick="clearGhToken()">トークンを削除</button>':''}<button class="btn outline" onclick="closeModal()">キャンセル</button>${g.token?'<button class="btn outline" onclick="testSavedGithubToken()">接続テスト</button>':''}<button class="btn green" id="ghSaveBtn" onclick="saveGithubSettings()">保存</button></div>`;
   openModal();
 }
-function saveGithubSettings(){
+async function saveGithubSettings(){
   const cur=getGh();
   const v=id=>document.getElementById(id).value.trim();
-  const g={owner:v('ghOwner'),repo:v('ghRepo'),branch:v('ghBranch')||'main',path:v('ghPath')||'data.enc.json',token:v('ghToken')||cur.token||''};
+  const newToken=cleanToken(document.getElementById('ghToken').value);
+  const g={owner:v('ghOwner'),repo:v('ghRepo'),branch:v('ghBranch')||'main',path:v('ghPath')||'data.enc.json',token:newToken||cur.token||''};
   if(!g.owner||!g.repo){alert('ユーザー名とリポジトリ名を入力してください。');return}
-  try{localStorage.setItem(GH_KEY,JSON.stringify(g))}catch(_){alert('保存できませんでした。');return}
-  closeModal();showToast('GitHub連携設定を保存しました。');
+  let note='';
+  if(g.token){
+    const btn=document.getElementById('ghSaveBtn');
+    if(btn){btn.disabled=true;btn.textContent='確認中…'}
+    try{
+      const t=await testGithubToken(g);
+      if(t.expires)note=`\nトークンの有効期限：${t.expires}`;
+    }catch(e){
+      if(btn){btn.disabled=false;btn.textContent='保存'}
+      if(!confirm('トークンの確認に失敗しました。\n\n'+e.message+'\n\nこのまま保存しますか？（通常は「キャンセル」してトークンを確認してください）'))return;
+    }
+  }
+  try{localStorage.setItem(GH_KEY,JSON.stringify(g))}catch(_){alert('保存できませんでした。ブラウザのプライベートモードでは保存できない場合があります。');return}
+  closeModal();
+  if(note)alert('GitHub連携設定を保存しました。リポジトリへの書き込みを確認できました。'+note);
+  else showToast('GitHub連携設定を保存しました。');
+}
+async function testSavedGithubToken(){
+  const g=getGh();
+  showToast('確認しています…','info');
+  try{
+    const t=await testGithubToken(g);
+    alert('接続OKです。このトークンで公開できます。'+(t.expires?`\nトークンの有効期限：${t.expires}`:''));
+  }catch(e){alert('接続できませんでした。\n\n'+e.message)}
 }
 function clearGhToken(){
   if(!confirm('この端末に保存したトークンを削除しますか？'))return;
