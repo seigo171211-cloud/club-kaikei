@@ -136,6 +136,9 @@ footer{display:none}
   input[type=text],input[type=number],select,textarea{font-size:16px}
   .gender-select{font-size:13px!important}
 }
+.grade-tag{flex:none;display:inline-block;border-radius:6px;padding:2px 5px;font-size:10px;font-weight:700;background:var(--surface3,#2224);color:var(--muted);margin-right:4px;white-space:nowrap}
+.grade-tag.g1{background:#12301c;color:#70e492}.grade-tag.g2{background:#13283d;color:#7cc0ff}.grade-tag.g3{background:#332b12;color:#f3cb62}.grade-tag.g4{background:#3a1218;color:#ff8d97}.grade-tag.g5,.grade-tag.g6{background:#2b1a3d;color:#c9a2ff}
+html.light .grade-tag.g1{background:#e3f7e9;color:#1d7a3a}html.light .grade-tag.g2{background:#e3f0fd;color:#1d5fa3}html.light .grade-tag.g3{background:#fdf3d8;color:#8a6510}html.light .grade-tag.g4{background:#fde6e8;color:#a3172a}
 </style>
 </head>
 <body>
@@ -400,6 +403,25 @@ function clubInfo() { return clubCall('seatBridgeInfo') || null; }
 function canEditShared() { const i = clubInfo(); return !!(i && i.editMode); }
 function getShared() { return clubCall('getSharedSeatData') || { saves: [], members: [] }; }
 function setShared(part) { return clubCall('setSharedSeatData', part) === true; }
+// --- 学年（部活会計管理の部員名簿の学年・並び順を使う） ---
+function clubGrades() { return clubCall('getClubMemberGrades') || {}; }
+function gradeTag(name) { const g = clubGrades()[name]; return g ? `<span class="grade-tag g${Math.min(g, 6)}">${g}回生</span>` : ''; }
+// メンバーのインデックス配列を学年順に並べる（state.members 自体の順番は変えない）
+function sortIdxByGrade(indices) {
+  const names = indices.map(i => state.members[i] && state.members[i].name);
+  const sorted = clubCall('sortClubNames', names);
+  if (!Array.isArray(sorted)) return indices;
+  const pool = indices.slice();
+  return sorted.map(n => { const k = pool.findIndex(i => state.members[i] && state.members[i].name === n); return k < 0 ? null : pool.splice(k, 1)[0]; }).filter(x => x != null).concat(pool);
+}
+// 会計側で学年や並び順が変わったときに呼ばれる
+window.onClubMembersChanged = () => {
+  try {
+    if (state.stepIndex === 0) renderMemberList();
+    else if ($('stepCarDrivers') && $('stepCarDrivers').classList.contains('active')) renderMemberList('driverList', true);
+    else showPanelForCurrentStep();
+  } catch (e) {}
+};
 function normalizeMember(m) {
   return { name: (m && m.name) || '無名', selected: !m || m.selected !== false,
     gender: ['male','female','unknown'].includes(m && m.gender) ? m.gender : 'unknown' };
@@ -624,12 +646,13 @@ function renderMemberList(targetId = 'memberList', isDriverSelection = false) {
     return;
   }
 
-  state.members.forEach((m, i) => {
+  sortIdxByGrade(state.members.map((m, i) => i)).forEach(i => {
+    const m = state.members[i];
     const d = document.createElement('label');
     d.className = 'member';
     d.innerHTML = `
       <input type="checkbox" ${isDriverSelection ? (state.drivers.includes(i) ? 'checked' : '') : (m.selected ? 'checked' : '')}>
-      <span class="edit-name"><input type="text" value="${escapeHtml(m.name)}" aria-label="名前を編集"></span>
+      ${gradeTag(m.name)}<span class="edit-name"><input type="text" value="${escapeHtml(m.name)}" aria-label="名前を編集"></span>
       <select class="gender-select" aria-label="${escapeHtml(m.name)}の性別">
         <option value="unknown" ${m.gender === 'unknown' || !m.gender ? 'selected' : ''}>未設定</option>
         <option value="male" ${m.gender === 'male' ? 'selected' : ''}>男性</option>
@@ -1057,7 +1080,7 @@ function renderAssignGrid() {
 
       let optionsHtml = `<option value="">${emptyLabel}</option>`;
 
-      participants.forEach(pIdx => {
+      sortIdxByGrade(participants).forEach(pIdx => {
         const isCurrent = pIdx === val;
         let assignedWhere = '';
 
@@ -1072,7 +1095,8 @@ function renderAssignGrid() {
           });
         });
 
-        const rolePrefix = '';
+        const g = clubGrades()[state.members[pIdx].name];
+        const rolePrefix = g ? `[${g}回生] ` : '';
         optionsHtml += `<option value="${pIdx}" ${isCurrent ? 'selected' : ''}>${rolePrefix}${escapeHtml(state.members[pIdx].name)}${assignedWhere}</option>`;
       });
 
@@ -1156,7 +1180,7 @@ function renderAssignGrid() {
   // Render Unassigned Section
   const unArea = $('unassignedArea');
   const assignedSet = new Set(Object.values(assignState).flat().filter(x => x != null));
-  const unassignedList = participants.filter(i => !assignedSet.has(i));
+  const unassignedList = sortIdxByGrade(participants.filter(i => !assignedSet.has(i)));
   unArea.innerHTML = '';
 
   if (!unassignedList.length) {
@@ -1167,7 +1191,7 @@ function renderAssignGrid() {
       tag.className = 'drag-source';
       tag.draggable = true;
       tag.innerHTML = `
-        <span>${escapeHtml(state.members[i].name)}</span>
+        <span>${gradeTag(state.members[i].name)}${escapeHtml(state.members[i].name)}</span>
         <span class="remove-btn" title="名簿から削除" style="margin-left:4px;">×</span>
       `;
 
@@ -1747,7 +1771,8 @@ document.getElementById('importDataInput').onchange = (event) => {
 // --- 部活会計管理の部員名簿から取り込み ---
 function getClubMembers() { return clubCall('getClubMemberDirectory') || null; }
 $('importClubMembersBtn').onclick = () => {
-  const names = getClubMembers();
+  const raw = getClubMembers();
+  const names = raw && (clubCall('sortClubNames', raw) || raw);
   if (!names || !names.length) { alert('部活会計管理の部員名簿が見つかりませんでした。'); return; }
   let added = 0;
   names.forEach(n => {
