@@ -969,6 +969,7 @@ function changeMemberGrade(name,v){
 // 席割り画面（seats.html）向け
 function getClubMemberGrades(){const o={};(appState?.memberDirectory||[]).forEach(n=>{const g=gradeOf(n);if(g)o[n]=g});return o}
 function getClubMemberSort(){return getMemberSort()}
+function getClubCurrentYear(){return currentYear}
 function sortClubNames(names){return appState?sortNames(names):[...names]}
 function renderMembers(){
   const el=document.getElementById('memberList');

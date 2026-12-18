@@ -63,9 +63,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:2px s
 .file-name.show{display:block}
 .notice{padding:9px 12px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);color:var(--muted);font-size:12px;margin:0 0 12px}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin:14px 0}
-.member{display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.member{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.member .member-ops{display:flex;gap:6px;align-items:center;margin-left:auto}
+.grade-pick{width:96px;flex:0 0 96px;padding:5px 4px!important;font-size:12px!important}
+.grade-add{flex:none;width:auto}
+.grade-head{grid-column:1/-1;font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.05em;padding:8px 2px 2px;border-bottom:1px solid var(--line)}
 .member input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none;margin:0 2px}
-.member .edit-name{flex:1;min-width:0}
+.member .edit-name{flex:1 1 120px;min-width:0}
 .member .edit-name input{width:100%;font-weight:650;background:transparent;border-color:transparent;padding:6px}
 .member .edit-name input:focus{background:var(--bg);border-color:var(--accent)}
 .member button{padding:4px 8px;font-size:11px}
@@ -178,6 +182,7 @@ html.light .grade-tag.g1{background:#e3f7e9;color:#1d7a3a}html.light .grade-tag.
 
   <div class="row">
     <input id="manualName" type="text" placeholder="名前を追加" class="grow" enterkeyhint="done">
+    <select id="manualGrade" class="grade-add" aria-label="追加する人の学年"></select>
     <button id="addBtn" class="primary-btn">追加</button>
     <button id="importClubMembersBtn" class="secondary" style="display:none">部員名簿から読み込む</button>
   </div>
@@ -267,6 +272,7 @@ html.light .grade-tag.g1{background:#e3f7e9;color:#1d7a3a}html.light .grade-tag.
     <div class="unassigned-title">未割り当て</div>
     <div class="row" style="margin-bottom:10px">
       <input type="text" id="quickAddMemberName" placeholder="メンバーを追加" class="grow" style="max-width:240px">
+      <select id="quickAddMemberGrade" class="grade-add" aria-label="追加する人の学年"></select>
       <button id="quickAddMemberBtn" class="secondary">追加</button>
       <button id="jumpToStep1Btn" class="secondary">名簿を編集</button>
     </div>
@@ -403,16 +409,49 @@ function clubInfo() { return clubCall('seatBridgeInfo') || null; }
 function canEditShared() { const i = clubInfo(); return !!(i && i.editMode); }
 function getShared() { return clubCall('getSharedSeatData') || { saves: [], members: [] }; }
 function setShared(part) { return clubCall('setSharedSeatData', part) === true; }
-// --- 学年（部活会計管理の部員名簿の学年・並び順を使う） ---
+// --- 学年 ---
+// 部活会計管理の部員名簿にいる人はそちらの学年を使い、
+// 席割りだけで追加した人は member.grade = { g: 回生, y: 登録した年度 } を使う（年度が変わると自動で繰り上がる）
+const MAX_GRADE = 6;
 function clubGrades() { return clubCall('getClubMemberGrades') || {}; }
-function gradeTag(name) { const g = clubGrades()[name]; return g ? `<span class="grade-tag g${Math.min(g, 6)}">${g}回生</span>` : ''; }
+function clubYear() { return Number(clubCall('getClubCurrentYear')) || new Date().getFullYear(); }
+function isClubMember(name) { const d = clubCall('getClubMemberDirectory'); return Array.isArray(d) && d.includes(name); }
+function gradeFor(m, cg = clubGrades()) {
+  if (!m) return null;
+  if (cg[m.name]) return cg[m.name];
+  if (m.grade && Number(m.grade.g)) { const g = Number(m.grade.g) + (clubYear() - Number(m.grade.y || clubYear())); return g >= 1 ? g : null; }
+  return null;
+}
+function makeGrade(v) { const g = Number(v); return g ? { g, y: clubYear() } : null; }
+function gradeOptionsHtml(sel) { let h = '<option value="">学年未設定</option>'; for (let i = 1; i <= MAX_GRADE; i++) h += `<option value="${i}"${Number(sel) === i ? ' selected' : ''}>${i}回生</option>`; return h; }
+function gradeTagFor(m) { const g = gradeFor(m); return g ? `<span class="grade-tag g${Math.min(g, 6)}">${g}回生</span>` : ''; }
+function gradeTag(name) { return gradeTagFor(state.members.find(m => m.name === name) || { name }); }
+function gradeLabel(g) { return g ? `${g}回生` : '学年未設定'; }
+function sortMode() { return clubCall('getClubMemberSort') || 'grade-desc'; }
 // メンバーのインデックス配列を学年順に並べる（state.members 自体の順番は変えない）
 function sortIdxByGrade(indices) {
-  const names = indices.map(i => state.members[i] && state.members[i].name);
-  const sorted = clubCall('sortClubNames', names);
-  if (!Array.isArray(sorted)) return indices;
-  const pool = indices.slice();
-  return sorted.map(n => { const k = pool.findIndex(i => state.members[i] && state.members[i].name === n); return k < 0 ? null : pool.splice(k, 1)[0]; }).filter(x => x != null).concat(pool);
+  const mode = sortMode();
+  const cg = clubGrades();
+  const dir = clubCall('getClubMemberDirectory') || [];
+  const ord = new Map(dir.map((n, k) => [n, k]));
+  const key = i => { const n = state.members[i] && state.members[i].name; return ord.has(n) ? ord.get(n) : 1e6 + i; };
+  return indices.slice().sort((a, b) => {
+    if (mode !== 'registered') {
+      const ga = gradeFor(state.members[a], cg), gb = gradeFor(state.members[b], cg);
+      if (ga !== gb) { if (ga == null) return 1; if (gb == null) return -1; return mode === 'grade-asc' ? ga - gb : gb - ga; }
+    }
+    return key(a) - key(b);
+  });
+}
+function addSeatMember(name, gradeVal) {
+  const m = { name, selected: true, gender: 'unknown' };
+  const gr = makeGrade(gradeVal);
+  if (gr && !isClubMember(name)) m.grade = gr;
+  state.members.push(m);
+  return m;
+}
+function fillGradeSelects() {
+  ['manualGrade', 'quickAddMemberGrade'].forEach(id => { const el = $(id); if (el && !el.options.length) el.innerHTML = gradeOptionsHtml(''); });
 }
 // 会計側で学年や並び順が変わったときに呼ばれる
 window.onClubMembersChanged = () => {
@@ -423,8 +462,10 @@ window.onClubMembersChanged = () => {
   } catch (e) {}
 };
 function normalizeMember(m) {
-  return { name: (m && m.name) || '無名', selected: !m || m.selected !== false,
+  const o = { name: (m && m.name) || '無名', selected: !m || m.selected !== false,
     gender: ['male','female','unknown'].includes(m && m.gender) ? m.gender : 'unknown' };
+  if (m && m.grade && Number(m.grade.g)) o.grade = { g: Number(m.grade.g), y: Number(m.grade.y) || clubYear() };
+  return o;
 }
 
 // --- メンバー名簿の保存・読み込み ---
@@ -646,25 +687,48 @@ function renderMemberList(targetId = 'memberList', isDriverSelection = false) {
     return;
   }
 
-  sortIdxByGrade(state.members.map((m, i) => i)).forEach(i => {
+  const cgAll = clubGrades();
+  const grouped = sortMode() !== 'registered';
+  let lastGrade;
+  const order = sortIdxByGrade(state.members.map((m, i) => i));
+  order.forEach(i => {
     const m = state.members[i];
+    const g = gradeFor(m, cgAll);
+    if (grouped && g !== lastGrade) {
+      lastGrade = g;
+      const h = document.createElement('div');
+      h.className = 'grade-head';
+      h.textContent = `${gradeLabel(g)}（${order.filter(k => gradeFor(state.members[k], cgAll) === g).length}人）`;
+      el.appendChild(h);
+    }
+    const inClub = isClubMember(m.name);
     const d = document.createElement('label');
     d.className = 'member';
     d.innerHTML = `
       <input type="checkbox" ${isDriverSelection ? (state.drivers.includes(i) ? 'checked' : '') : (m.selected ? 'checked' : '')}>
-      ${gradeTag(m.name)}<span class="edit-name"><input type="text" value="${escapeHtml(m.name)}" aria-label="名前を編集"></span>
+      ${inClub ? gradeTagFor(m) : ''}<span class="edit-name"><input type="text" value="${escapeHtml(m.name)}" aria-label="名前を編集"></span>
+      <span class="member-ops">
+      ${inClub ? '' : `<select class="grade-pick" aria-label="${escapeHtml(m.name)}の学年">${gradeOptionsHtml(g)}</select>`}
       <select class="gender-select" aria-label="${escapeHtml(m.name)}の性別">
         <option value="unknown" ${m.gender === 'unknown' || !m.gender ? 'selected' : ''}>未設定</option>
         <option value="male" ${m.gender === 'male' ? 'selected' : ''}>男性</option>
         <option value="female" ${m.gender === 'female' ? 'selected' : ''}>女性</option>
       </select>
       <button type="button" class="danger" style="padding:3px 8px; font-size:11px">削除</button>
+      </span>
     `;
 
+    const gradePick = d.querySelector('.grade-pick');
+    if (gradePick) gradePick.onchange = e => {
+      const gr = makeGrade(e.target.value);
+      if (gr) m.grade = gr; else delete m.grade;
+      saveMembersToStorage();
+      renderMemberList(targetId, isDriverSelection);
+    };
     const check = d.querySelector('input[type="checkbox"]');
     const nameInput = d.querySelector('.edit-name input');
     const genderSelect = d.querySelector('.gender-select');
-    const delBtn = d.querySelector('button');
+    const delBtn = d.querySelector('button.danger');
 
     check.onchange = e => {
       if (isDriverSelection) {
@@ -679,6 +743,7 @@ function renderMemberList(targetId = 'memberList', isDriverSelection = false) {
     nameInput.onchange = e => {
       m.name = cleanName(e.target.value) || '無名';
       saveMembersToStorage();
+      renderMemberList(targetId, isDriverSelection);
     };
 
     genderSelect.onchange = e => {
@@ -698,7 +763,7 @@ function renderMemberList(targetId = 'memberList', isDriverSelection = false) {
 $('addBtn').onclick = () => {
   let n = cleanName($('manualName').value);
   if (n) {
-    state.members.push({ name: n, selected: true, gender: 'unknown' });
+    addSeatMember(n, $('manualGrade') && $('manualGrade').value);
     $('manualName').value = '';
     saveMembersToStorage();
     renderMemberList();
@@ -1095,7 +1160,7 @@ function renderAssignGrid() {
           });
         });
 
-        const g = clubGrades()[state.members[pIdx].name];
+        const g = gradeFor(state.members[pIdx]);
         const rolePrefix = g ? `[${g}回生] ` : '';
         optionsHtml += `<option value="${pIdx}" ${isCurrent ? 'selected' : ''}>${rolePrefix}${escapeHtml(state.members[pIdx].name)}${assignedWhere}</option>`;
       });
@@ -1728,7 +1793,7 @@ $('quickAddMemberBtn').onclick = () => {
   const input = $('quickAddMemberName');
   const name = cleanName(input.value);
   if (name) {
-    state.members.push({ name: name, selected: true, gender: 'unknown' });
+    addSeatMember(name, $('quickAddMemberGrade') && $('quickAddMemberGrade').value);
     input.value = '';
     saveMembersToStorage();
     renderAssignGrid();
@@ -1829,11 +1894,8 @@ window.onload = () => {
   syncTheme();
   if (getClubMembers()) $('importClubMembersBtn').style.display = 'inline-flex';
   loadMembersFromStorage();
-  state.members = (state.members || []).map(m => ({
-    name: m.name || '無名',
-    selected: m.selected !== false,
-    gender: ['male','female','unknown'].includes(m.gender) ? m.gender : 'unknown'
-  }));
+  state.members = (state.members || []).map(normalizeMember);
+  fillGradeSelects();
   renderSavedList();
   renderMemberList();
   switchMode('car');
