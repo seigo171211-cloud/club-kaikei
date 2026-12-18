@@ -443,6 +443,14 @@ function sortIdxByGrade(indices) {
     return key(a) - key(b);
   });
 }
+// 結果表示用：割り当て（スロット配列）を学年順に並べる。車の助手席（先頭）は先頭のまま
+function orderedSlots(arr, keepFirst) {
+  const items = (arr || []).map((idx, slot) => ({ idx, slot })).filter(x => x.idx != null && state.members[x.idx]);
+  const head = keepFirst ? items.filter(x => x.slot === 0) : [];
+  const rest = keepFirst ? items.filter(x => x.slot !== 0) : items;
+  const sorted = sortIdxByGrade(rest.map(x => x.idx));
+  return head.concat(sorted.map(i => rest.find(x => x.idx === i)));
+}
 function addSeatMember(name, gradeVal) {
   const m = { name, selected: true, gender: 'unknown' };
   const gr = makeGrade(gradeVal);
@@ -1492,19 +1500,15 @@ $('makeOutputBtn').onclick = () => {
   if (isCar) {
     state.cars.forEach((c, ci) => {
       out += `■ ${state.members[c.driver].name}カー\n`;
-      const a = state.carAssign[ci] || [];
-      a.forEach((idx, s) => {
-        if (idx != null) {
-          out += `  ${s === 0 ? '🪑 助手席: ' : '・ '}${state.members[idx].name}\n`;
-        }
+      orderedSlots(state.carAssign[ci], true).forEach(({ idx, slot: s }) => {
+        out += `  ${s === 0 ? '🪑 助手席: ' : '・ '}${state.members[idx].name}\n`;
       });
       out += '\n';
     });
   } else if (state.mode === 'meal') {
     state.tables.forEach((t, ti) => {
       out += `■ ${t.name}（定員${t.capacity}名）\n`;
-      const a = state.tableAssign[ti] || [];
-      a.forEach(idx => { if (idx != null) out += `  ・ ${state.members[idx].name}\n`; });
+      orderedSlots(state.tableAssign[ti]).forEach(({ idx }) => { out += `  ・ ${state.members[idx].name}\n`; });
       out += '\n';
     });
   } else if (state.mode === 'meal') {
@@ -1526,10 +1530,7 @@ $('makeOutputBtn').onclick = () => {
   } else {
     state.rooms.forEach((r, ri) => {
       out += `■ ${r.name}\n`;
-      const a = state.roomAssign[ri] || [];
-      a.forEach((idx, s) => {
-        if (idx != null) out += `  ・ ${state.members[idx].name}\n`;
-      });
+      orderedSlots(state.roomAssign[ri]).forEach(({ idx }) => { out += `  ・ ${state.members[idx].name}\n`; });
       out += '\n';
     });
   }
@@ -1542,7 +1543,7 @@ $('makeOutputBtn').onclick = () => {
 
   const assignState = isCar ? state.carAssign : (state.mode === 'meal' ? state.tableAssign : state.roomAssign);
   const assignedSet = new Set(Object.values(assignState).flat().filter(x => x != null));
-  const unassigned = participants.filter(i => !assignedSet.has(i));
+  const unassigned = sortIdxByGrade(participants.filter(i => !assignedSet.has(i)));
   
   if (unassigned.length) {
     out += `⚠️ 未割り当て: ${unassigned.map(i => state.members[i].name).join('、')}\n`;
@@ -1629,14 +1630,14 @@ function resultData() {
   if (isCar) {
     state.cars.forEach((c, ci) => groups.push({
       name: `${nameOf(c.driver)}カー`,
-      members: (state.carAssign[ci] || []).map((idx, si) => idx == null ? null : { name: nameOf(idx), tag: si === 0 ? '助手席' : '' }).filter(Boolean)
+      members: orderedSlots(state.carAssign[ci], true).map(({ idx, slot: si }) => ({ name: nameOf(idx), tag: si === 0 ? '助手席' : '' }))
     }));
   } else {
     const list = isMeal ? state.tables : state.rooms;
     const assign = isMeal ? state.tableAssign : state.roomAssign;
     list.forEach((t, ti) => groups.push({
       name: t.name,
-      members: (assign[ti] || []).filter(x => x != null).map(idx => ({ name: nameOf(idx), tag: '' }))
+      members: orderedSlots(assign[ti]).map(({ idx }) => ({ name: nameOf(idx), tag: '' }))
     }));
   }
   const d = new Date();
