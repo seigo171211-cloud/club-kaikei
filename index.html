@@ -155,6 +155,41 @@ tr:last-child td{border-bottom:0}
 .close{background:transparent;border:0;color:var(--muted);font-size:24px;width:35px;height:35px;border-radius:8px}.close:hover{background:var(--surface3);color:var(--text)}
 .form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:13px}
 .modal-tip{border-left:3px solid var(--accent);background:var(--surface2);padding:10px 12px;border-radius:6px;color:var(--muted);font-size:12px;margin-top:13px}
+/* ===== 使用履歴（カード表示）・備考・領収書 ===== */
+.tx-list{display:flex;flex-direction:column;gap:10px}
+.tx-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:6px 14px}
+.tx-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.tx-date{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tx-title{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.tx-who{font-size:12px;color:var(--muted)}
+.tx-amount{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;align-self:start}
+.tx-body{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tx-note{background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.65}
+.tx-note-label{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.08em;margin-bottom:3px}
+.tx-note ul{margin:0;padding-left:1.2em}.tx-note li{overflow-wrap:anywhere}
+.tx-note p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tx-foot{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tx-foot .tx-ops{margin-left:auto;display:flex;gap:6px}
+.rc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--line2);background:var(--surface2);color:var(--text);border-radius:20px;padding:5px 11px;font-size:12px}
+.rc-chip:hover{border-color:var(--accent);color:var(--accent)}
+.rc-chip .rc-name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-chip.pending{border-style:dashed}
+.rc-none{font-size:12px;color:var(--muted)}
+.rc-mark{font-size:12px;margin-left:4px;color:var(--muted)}
+.rc-drop{border:2px dashed var(--line2);border-radius:11px;padding:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;background:var(--surface2);transition:.15s}
+.rc-drop.over{border-color:var(--accent);color:var(--text);background:#e3263612}
+.rc-drop .rc-drop-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.rc-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+.rc-thumb{position:relative;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--bg);aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.rc-thumb img{width:100%;height:100%;object-fit:cover}
+.rc-thumb .rc-pdf{font-size:12px;font-weight:800;color:var(--accent);text-align:center;padding:6px;overflow-wrap:anywhere}
+.rc-thumb .rc-del{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;line-height:24px;padding:0}
+.rc-thumb .rc-cap{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:10px;padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-viewer{display:flex;flex-direction:column;gap:10px}
+.rc-viewer img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:8px;background:#fff;margin:0 auto;display:block}
+.rc-viewer iframe{width:100%;height:70vh;border:0;border-radius:8px;background:#fff}
+.rc-viewer .rc-nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+@media(max-width:560px){.tx-card{padding:12px 13px}.tx-amount{font-size:16px}.tx-foot .tx-ops{margin-left:0;width:100%;justify-content:flex-end}}
 .mobile-bottom{display:none}
 .side-back{display:none}
 @media(max-width:900px){
@@ -553,6 +588,7 @@ function normalizeData(){
 
   data.members=Array.isArray(data.members)?data.members:[];
   data.transactions=Array.isArray(data.transactions)?data.transactions:[];
+  data.transactions.forEach(t=>{if(!Array.isArray(t.receipts))t.receipts=[]});
   data.fees=data.fees||{};
   for(const term of ['前期','後期']){
     data.fees[term]=data.fees[term]||{amount:10000,paid:[]};
@@ -735,8 +771,31 @@ function renderHome(){
 }
 function transactionTable(list,compact=false){
   if(!list.length)return '<div class="empty">まだ履歴がありません。<br>「履歴を追加」から登録できます。</div>';
-  return `<table><thead><tr><th>日付</th><th>区分</th><th>項目</th><th>名前</th><th class="amount">金額</th>${compact?'':'<th>メモ</th><th></th>'}</tr></thead><tbody>`+
-  list.map(t=>`<tr><td>${esc(t.date)}</td><td><span class="badge ${t.type==='income'?'green':''}">${t.type==='income'?'収入':'支出'}</span></td><td>${esc(t.category)}</td><td>${esc(t.name||'部活会計')}</td><td class="amount ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'}${yen(t.amount)}</td>${compact?'':`<td>${esc(t.note||'')}</td><td><button class="btn small danger" onclick="deleteTransaction('${t.id}')">削除</button></td>`}</tr>`).join('')+'</tbody></table>';
+  if(!compact)return transactionCards(list);
+  return `<table><thead><tr><th>日付</th><th>区分</th><th>項目</th><th>名前</th><th class="amount">金額</th></tr></thead><tbody>`+
+  list.map(t=>{const rc=(t.receipts||[]).length;const items=noteItems(t.note);return `<tr><td>${esc(t.date)}</td><td><span class="badge ${t.type==='income'?'green':''}">${t.type==='income'?'収入':'支出'}</span></td><td>${esc(t.category)}${rc?`<span class="rc-mark" title="領収書 ${rc}件">📎${rc}</span>`:''}${items.length?`<div class="note" style="margin-top:2px">${esc(items.join('、'))}</div>`:''}</td><td>${esc(t.name||'部活会計')}</td><td class="amount ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'}${yen(t.amount)}</td></tr>`}).join('')+'</tbody></table>';
+}
+// 備考を「品物ごと」に分けて表示する（改行・読点区切り）
+function noteItems(note){return String(note||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
+function noteHtml(note){
+  const lines=noteItems(note);
+  if(!lines.length)return '';
+  const body=lines.length>1?`<ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:`<p>${esc(lines[0])}</p>`;
+  return `<div class="tx-note"><div class="tx-note-label">備考・品物</div>${body}</div>`;
+}
+function receiptChips(t){
+  const rs=t.receipts||[];
+  if(!rs.length)return t.type==='expense'?'<span class="rc-none">領収書なし</span>':'';
+  return rs.map((r,i)=>`<button class="rc-chip ${r.up?'':'pending'}" onclick="openReceiptViewer('${t.id}',${i})" title="${esc(r.name)}">${r.type==='application/pdf'?'📄':'🧾'}<span class="rc-name">${esc(r.name||'領収書')}</span>${r.up?'':'<span class="badge yellow">未公開</span>'}</button>`).join('');
+}
+function transactionCards(list){
+  return '<div class="tx-list">'+list.map(t=>`<div class="tx-card">
+    <div><div class="tx-top"><span class="tx-date">${esc(t.date)}</span><span class="badge ${t.type==='income'?'green':''}">${t.type==='income'?'収入':'支出'}</span><span class="tx-who">${esc(t.name||'部活会計')}</span></div>
+    <div class="tx-title">${esc(t.category)}</div></div>
+    <div class="tx-amount ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'}${yen(t.amount)}</div>
+    ${noteItems(t.note).length?`<div class="tx-body">${noteHtml(t.note)}</div>`:''}
+    <div class="tx-foot">${receiptChips(t)}<div class="tx-ops edit-only"><button class="btn small outline" onclick="openTransactionModal('${t.type}','${t.id}')">編集・領収書</button><button class="btn small danger" onclick="deleteTransaction('${t.id}')">削除</button></div></div>
+  </div>`).join('')+'</div>';
 }
 function setHistoryFilter(f){
   historyFilter=f;
@@ -748,28 +807,56 @@ function renderHistory(){
   if(historyFilter!=='all')list=list.filter(t=>t.type===historyFilter);
   document.getElementById('historyTable').innerHTML=transactionTable(list,false);
 }
-function openTransactionModal(type='expense'){
-  document.getElementById('modalContent').innerHTML=`<div class="modal-head"><h3>${type==='expense'?'支出':'収入'}を追加</h3><button class="close" onclick="closeModal()">×</button></div>
+let txDraftReceipts=[]; // モーダル編集中の領収書（保存を押すまで確定しない）
+function openTransactionModal(type='expense',editId=null){
+  if(!requireEdit())return;
+  const t=editId?data.transactions.find(x=>x.id===editId):null;
+  if(t)type=t.type;
+  txDraftReceipts=t?(t.receipts||[]).map(r=>({...r})):[];
+  const nameOpts=['部活会計',...data.members];
+  if(t&&t.name&&!nameOpts.includes(t.name))nameOpts.push(t.name);
+  document.getElementById('modalContent').innerHTML=`<div class="modal-head"><h3>${t?'履歴を編集':(type==='expense'?'支出を追加':'収入を追加')}</h3><button class="close" onclick="closeModal()">×</button></div>
   <div class="modal-body"><div class="form-grid">
-  <div class="field"><label>日付</label><input id="txDate" type="date" value="${today()}"></div>
-  <div class="field"><label>金額</label><input id="txAmount" type="number" min="0" inputmode="numeric" placeholder="例：5000"></div>
-  <div class="field"><label>項目</label><input id="txCategory" placeholder="${type==='expense'?'例：大会参加費、備品代':'例：部費、寄付金'}"></div>
-  <div class="field"><label>支払った／受け取った人</label><select id="txName"><option value="部活会計">部活会計</option>${data.members.map(m=>`<option>${esc(m)}</option>`).join('')}</select></div>
-  <div class="field full"><label>メモ</label><textarea id="txNote" rows="3" placeholder="補足事項など"></textarea></div>
+  <div class="field"><label>日付</label><input id="txDate" type="date" value="${esc(t?t.date:today())}"></div>
+  <div class="field"><label>金額</label><input id="txAmount" type="number" min="0" inputmode="numeric" placeholder="例：5000" value="${t?esc(t.amount):''}"></div>
+  <div class="field"><label>項目</label><input id="txCategory" placeholder="${type==='expense'?'例：大会参加費、備品代':'例：部費、寄付金'}" value="${t?esc(t.category):''}"></div>
+  <div class="field"><label>支払った／受け取った人</label><select id="txName">${nameOpts.map(m=>`<option${t&&t.name===m?' selected':''}>${esc(m)}</option>`).join('')}</select></div>
+  <div class="field full"><label>備考（品物名など）<span class="note">　1行に1品ずつ書くと一覧で見やすく表示されます</span></label><textarea id="txNote" rows="4" placeholder="例：&#10;テーピング 38mm × 6個&#10;スポーツドリンク 2L × 12本&#10;救急スプレー × 2">${t?esc(t.note||''):''}</textarea></div>
+  <div class="field full"><label>領収書（画像・PDF）</label>
+    <div class="rc-drop" id="rcDrop">ここに画像やPDFをドラッグ＆ドロップ<br><span class="note">スクショやコピーした画像は Ctrl+V（スマホは長押し→ペースト）で貼り付けできます</span>
+      <div class="rc-drop-btns"><button type="button" class="btn small outline" onclick="document.getElementById('rcFile').click()">ファイルを選択</button><button type="button" class="btn small outline" onclick="document.getElementById('rcCam').click()">カメラで撮影</button></div>
+      <input id="rcFile" type="file" accept="image/*,application/pdf,.pdf" multiple hidden onchange="addReceiptFiles(this.files);this.value=''">
+      <input id="rcCam" type="file" accept="image/*" capture="environment" hidden onchange="addReceiptFiles(this.files);this.value=''">
+      <div contenteditable="true" id="rcPaste" aria-label="ここに貼り付け" style="margin-top:8px;min-height:34px;border:1px solid var(--line2);border-radius:8px;padding:6px;font-size:12px;color:var(--muted);background:var(--bg);outline:none" data-ph="ここをタップ／クリックして貼り付け"></div>
+    </div>
+    <div class="rc-thumbs" id="rcThumbs"></div>
+  </div>
   </div></div>
-  <div class="modal-foot"><button class="btn outline" onclick="closeModal()">キャンセル</button><button class="btn green" onclick="addTransaction('${type}')">保存</button></div>`;
+  <div class="modal-foot"><button class="btn outline" onclick="closeModal()">キャンセル</button><button class="btn green" onclick="addTransaction('${type}'${t?`,'${t.id}'`:''})">保存</button></div>`;
   openModal();
+  setupReceiptDrop();
+  renderDraftReceipts();
 }
-function addTransaction(type){
+function addTransaction(type,editId=null){
   const amount=Number(document.getElementById('txAmount').value);
   const category=document.getElementById('txCategory').value.trim();
   if(!category){alert('項目を入力してください。');return}
   if(!Number.isFinite(amount)||amount<=0){alert('金額は1円以上の数値で入力してください。');return}
   if(!document.getElementById('txDate').value){alert('日付を入力してください。');return}
-  data.transactions.push({id:uid(),created:Date.now(),type,date:document.getElementById('txDate').value,amount,category,name:document.getElementById('txName').value,note:document.getElementById('txNote').value.trim()});
+  const fields={date:document.getElementById('txDate').value,amount,category,name:document.getElementById('txName').value,note:document.getElementById('txNote').value.trim(),receipts:txDraftReceipts.map(r=>{const{_url,...rest}=r;return rest})};
+  if(editId){
+    const t=data.transactions.find(x=>x.id===editId);if(!t){closeModal();return}
+    const keep=new Set(fields.receipts.map(r=>r.id));
+    trashReceipts((t.receipts||[]).filter(r=>!keep.has(r.id)));
+    Object.assign(t,fields);
+  }else{
+    data.transactions.push({id:uid(),created:Date.now(),type,...fields});
+  }
+  txDraftReceipts=[];
   closeModal();save();
+  showToast(editId?'履歴を更新しました。':'履歴を追加しました。');
 }
-function deleteTransaction(id){const t=data.transactions.find(x=>x.id===id);if(!t)return;if(!confirm(`${t.date} ${t.category} ${yen(t.amount)} を削除しますか？`))return;data.transactions=data.transactions.filter(t=>t.id!==id);save();showToast('履歴を削除しました。')}
+function deleteTransaction(id){const t=data.transactions.find(x=>x.id===id);if(!t)return;if(!confirm(`${t.date} ${t.category} ${yen(t.amount)} を削除しますか？${(t.receipts||[]).length?'\n添付された領収書も削除されます。':''}`))return;trashReceipts(t.receipts||[]);data.transactions=data.transactions.filter(t=>t.id!==id);save();showToast('履歴を削除しました。')}
 
 function setFeeTerm(t){feeTerm=t;document.querySelectorAll('[id^=ftab-]').forEach(x=>x.classList.remove('active'));document.getElementById(t==='前期'?'ftab-first':'ftab-second').classList.add('active');renderFees()}
 function renderFees(){
@@ -957,7 +1044,7 @@ function settleEvent(){
   save();alert(`${count}名分の立替精算を使用履歴へ追加しました。`);
 }
 function openModal(){document.getElementById('modal').classList.add('show')}
-function closeModal(){document.getElementById('modal').classList.remove('show')}
+function closeModal(){document.getElementById('modal').classList.remove('show');revokeReceiptUrls()}
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 
 function isTouchDevice(){return navigator.maxTouchPoints>0||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)}
@@ -1345,13 +1432,16 @@ async function publishData(){
   appState.currentYear=currentYear;
   appState.years[currentYear]=data;
   if(!appState.updatedAt)appState.updatedAt=Date.now();
-  const stamp=appState.updatedAt;
-  const text=JSON.stringify(await encryptState(appState));
   const gh=getGh();
   if(gh.token){
-    if(!confirm(`暗号化したデータを公開します。\n（${gh.owner}/${gh.repo} の ${gh.path} を更新）\nよろしいですか？`))return;
+    const pending=pendingReceipts();
+    if(!confirm(`暗号化したデータを公開します。\n（${gh.owner}/${gh.repo} の ${gh.path} を更新${pending.length?`、領収書 ${pending.length}件をアップロード`:''}）\nよろしいですか？`))return;
     showToast('公開しています…','info');
     try{
+      await uploadPendingReceipts(gh,pending);
+      await deleteTrashedReceipts(gh);
+      const stamp=appState.updatedAt;
+      const text=JSON.stringify(await encryptState(appState));
       await pushToGithub(gh,text);
       localStorage.setItem(PUBLISHED_KEY,String(stamp));
       remoteUpdatedAt=stamp;
@@ -1361,12 +1451,17 @@ async function publishData(){
       alert('公開に失敗しました。\n'+e.message+'\n\n「GitHub連携設定」のトークンや期限を確認してください。');
     }
   }else{
+    const text=JSON.stringify(await encryptState(appState));
+    if(pendingReceipts().length)alert('領収書の公開には「GitHub連携設定」でのトークン登録が必要です。\n領収書はこの端末に保存されたままになり、トークン登録後に「公開データを更新」するとアップロードされます。');
     await shareOrDownloadFile(text,'data.enc.json','公開用データ');
     alert('公開用ファイル「data.enc.json」を作成しました。\n\nGitHubのリポジトリで「Add file → Upload files」からこのファイルをアップロード（上書き）すると公開されます。\n\n「GitHub連携設定」でトークンを登録すると、このボタン1つで公開できるようになります。');
   }
 }
-async function pushToGithub(gh,text){
-  const path=String(gh.path||'data.enc.json').split('/').map(encodeURIComponent).join('/');
+async function pushToGithub(gh,text,filePath,message){
+  return putGithubFile(gh,filePath||gh.path||'data.enc.json',btoa(text),message);
+}
+async function putGithubFile(gh,filePath,contentB64,message){
+  const path=String(filePath).split('/').map(encodeURIComponent).join('/');
   const api=`https://api.github.com/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}/contents/${path}`;
   const headers={Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   let sha;
@@ -1374,7 +1469,7 @@ async function pushToGithub(gh,text){
   if(g.ok)sha=(await g.json()).sha;
   else if(g.status!==404)throw new Error(`現在のファイルを取得できませんでした（${g.status}）`);
   const r=await fetch(api,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
-    body:JSON.stringify({message:'会計データを更新 '+fmtTime(Date.now()),content:btoa(text),branch:gh.branch,...(sha?{sha}:{})})});
+    body:JSON.stringify({message:message||('会計データを更新 '+fmtTime(Date.now())),content:contentB64,branch:gh.branch,...(sha?{sha}:{})})});
   if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(_){}throw new Error(`GitHubエラー（${r.status}）${m}`)}
 }
 function openGithubSettings(){
@@ -1440,6 +1535,199 @@ async function saveCredentials(){
   appState.updatedAt=Date.now();writeStore();
   closeModal();updateStatusBar();
   await publishData();
+}
+
+// ===== 領収書（画像・PDF） =====
+// 領収書ファイルは1件ずつランダムな鍵で AES-GCM 暗号化し、receipts/<id>.bin として公開する。
+// 鍵は暗号化された会計データ（data.enc.json）内の履歴に保存されるため、ログインした人だけが見られる。
+// 公開前のファイルは会計担当の端末（IndexedDB）に保存しておく。
+const RECEIPT_DIR='receipts';
+const RECEIPT_MAX_PDF=8*1024*1024, RECEIPT_IMG_MAX=1800;
+let receiptDbP=null;
+const receiptMem=new Map(); // id -> Blob（復号済みキャッシュ）
+let receiptUrls=[];
+function receiptDb(){
+  if(!receiptDbP)receiptDbP=new Promise((res,rej)=>{
+    const r=indexedDB.open('clubReceipts',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('files');
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+  });
+  return receiptDbP;
+}
+async function idbReceipt(mode,fn){
+  const db=await receiptDb();
+  return new Promise((res,rej)=>{const tx=db.transaction('files',mode);const st=tx.objectStore('files');const q=fn(st);tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)});
+}
+const idbPutReceipt=(id,blob)=>idbReceipt('readwrite',st=>st.put(blob,id));
+const idbGetReceipt=id=>idbReceipt('readonly',st=>st.get(id));
+const idbDelReceipt=id=>idbReceipt('readwrite',st=>st.delete(id));
+function receiptDirPath(gh){const p=String((gh||getGh()).path||'data.enc.json');const i=p.lastIndexOf('/');return (i>=0?p.slice(0,i+1):'')+RECEIPT_DIR}
+function allTransactions(){return Object.values(appState?.years||{}).flatMap(y=>Array.isArray(y?.transactions)?y.transactions:[])}
+function pendingReceipts(){return allTransactions().flatMap(t=>(t.receipts||[]).filter(r=>!r.up))}
+function trashReceipts(list){
+  const up=(list||[]).filter(r=>r.up).map(r=>r.id);
+  if(up.length)appState.receiptTrash=[...new Set([...(appState.receiptTrash||[]),...up])];
+  (list||[]).filter(r=>!r.up).forEach(r=>idbDelReceipt(r.id).catch(()=>{}));
+}
+function revokeReceiptUrls(){receiptUrls.forEach(u=>URL.revokeObjectURL(u));receiptUrls=[]}
+function blobUrl(b){const u=URL.createObjectURL(b);receiptUrls.push(u);return u}
+function fmtSize(n){return n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB'}
+
+// 画像は長辺1800pxのJPEGに縮小して容量を抑える
+async function compressImage(file){
+  try{
+    const bmp=await createImageBitmap(file);
+    const sc=Math.min(1,RECEIPT_IMG_MAX/Math.max(bmp.width,bmp.height));
+    const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc);
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
+    bmp.close&&bmp.close();
+    const out=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));
+    if(out&&out.size<file.size)return out;
+  }catch(_){}
+  return file;
+}
+async function addReceiptFiles(files){
+  const list=[...(files||[])];
+  if(!list.length)return;
+  for(const f of list){
+    const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
+    const isImg=/^image\//.test(f.type);
+    if(!isPdf&&!isImg){showToast(`「${f.name||'ファイル'}」は画像かPDFではありません。`,'error');continue}
+    let blob=f;
+    if(isImg)blob=await compressImage(f);
+    if(isPdf&&f.size>RECEIPT_MAX_PDF){showToast(`PDFは${fmtSize(RECEIPT_MAX_PDF)}までです。`,'error');continue}
+    if(blob.size>RECEIPT_MAX_PDF){showToast('ファイルが大きすぎます。','error');continue}
+    const type=isPdf?'application/pdf':(blob.type||f.type||'image/jpeg');
+    const id=uid()+uid();
+    const base=String(f.name||'').trim()||`領収書_${today()}`;
+    const name=isImg&&blob!==f?base.replace(/\.[^.]+$/,'')+'.jpg':(isPdf&&!/\.pdf$/i.test(base)?base+'.pdf':base);
+    try{await idbPutReceipt(id,blob)}catch(e){showToast('領収書を端末に保存できませんでした。','error');continue}
+    receiptMem.set(id,blob);
+    txDraftReceipts.push({id,name:name==='image.png'||name==='image.jpg'?`領収書_${today()}.jpg`:name,type,size:blob.size,added:Date.now(),up:false});
+  }
+  renderDraftReceipts();
+}
+function setupReceiptDrop(){
+  const drop=document.getElementById('rcDrop');if(!drop)return;
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+  drop.addEventListener('drop',e=>addReceiptFiles(e.dataTransfer?.files));
+  const pa=document.getElementById('rcPaste');
+  if(pa){pa.textContent=pa.dataset.ph;pa.addEventListener('focus',()=>{pa.textContent=''});pa.addEventListener('blur',()=>{pa.textContent=pa.dataset.ph});pa.addEventListener('input',()=>{pa.textContent=''})}
+}
+// モーダルが開いている間は、どこで貼り付けても領収書として受け取る（テキスト欄への文字の貼り付けはそのまま）
+document.addEventListener('paste',e=>{
+  if(!document.getElementById('rcDrop')||!document.getElementById('modal').classList.contains('show'))return;
+  const files=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+  if(!files.length)return;
+  e.preventDefault();
+  addReceiptFiles(files);
+});
+async function receiptThumbHtml(r,i){
+  let inner='';
+  if(r.type==='application/pdf')inner=`<div class="rc-pdf">PDF<br><span class="note">${esc(fmtSize(r.size||0))}</span></div>`;
+  else{try{const b=await loadReceiptBlob(r);inner=`<img src="${blobUrl(b)}" alt="">`}catch(_){inner='<div class="rc-pdf">🧾</div>'}}
+  return `<div class="rc-thumb" onclick="previewDraftReceipt(${i})" title="${esc(r.name)}">${inner}<button type="button" class="rc-del" onclick="event.stopPropagation();removeDraftReceipt(${i})" aria-label="削除">×</button><div class="rc-cap">${esc(r.name)}</div></div>`;
+}
+async function renderDraftReceipts(){
+  const el=document.getElementById('rcThumbs');if(!el)return;
+  if(!txDraftReceipts.length){el.innerHTML='';return}
+  el.innerHTML=(await Promise.all(txDraftReceipts.map(receiptThumbHtml))).join('');
+}
+function removeDraftReceipt(i){
+  const r=txDraftReceipts[i];if(!r)return;
+  if(!confirm(`「${r.name}」を外しますか？`))return;
+  txDraftReceipts.splice(i,1);
+  renderDraftReceipts();
+}
+async function previewDraftReceipt(i){
+  const r=txDraftReceipts[i];if(!r)return;
+  try{const b=await loadReceiptBlob(r);window.open(blobUrl(b),'_blank')}catch(e){showToast(e.message,'error')}
+}
+
+// ---- 暗号化 ----
+async function encryptReceipt(blob){
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,await blob.arrayBuffer()));
+  const out=new Uint8Array(12+ct.length);out.set(iv,0);out.set(ct,12);
+  return {bytes:out,key:b64(new Uint8Array(await crypto.subtle.exportKey('raw',key)))};
+}
+async function decryptReceipt(buf,r){
+  const u8=new Uint8Array(buf);
+  const key=await crypto.subtle.importKey('raw',unb64(r.key),{name:'AES-GCM'},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8.subarray(0,12)},key,u8.subarray(12));
+  return new Blob([pt],{type:r.type||'application/octet-stream'});
+}
+async function loadReceiptBlob(r){
+  if(receiptMem.has(r.id))return receiptMem.get(r.id);
+  try{const local=await idbGetReceipt(r.id);if(local){receiptMem.set(r.id,local);return local}}catch(_){}
+  if(!r.up||!r.key)throw new Error('この領収書はまだ公開されていません（会計担当の端末にのみあります）。');
+  let res;
+  try{res=await fetch(`${receiptDirPath()}/${encodeURIComponent(r.id)}.bin?t=${r.up}`,{cache:'force-cache'})}catch(_){throw new Error('領収書を取得できませんでした。通信状況を確認してください。')}
+  if(!res.ok)throw new Error(res.status===404?'領収書の反映待ちです。1〜2分後にもう一度開いてください。':`領収書を取得できませんでした（${res.status}）`);
+  let b;
+  try{b=await decryptReceipt(await res.arrayBuffer(),r)}catch(_){throw new Error('領収書を復号できませんでした。')}
+  receiptMem.set(r.id,b);
+  return b;
+}
+async function uploadPendingReceipts(gh,pending){
+  let n=0;
+  for(const r of pending){
+    let blob=receiptMem.get(r.id);
+    if(!blob){try{blob=await idbGetReceipt(r.id)}catch(_){}}
+    if(!blob)throw new Error(`領収書「${r.name}」のファイルがこの端末に見つかりません。履歴の編集から付け直してください。`);
+    const enc=await encryptReceipt(blob);
+    showToast(`領収書をアップロード中… (${++n}/${pending.length})`,'info');
+    await putGithubFile(gh,`${receiptDirPath(gh)}/${r.id}.bin`,b64(enc.bytes),'領収書を追加 '+fmtTime(Date.now()));
+    r.key=enc.key;r.up=Date.now();
+    appState.updatedAt=Date.now();writeStore();
+  }
+}
+async function deleteTrashedReceipts(gh){
+  const trash=[...(appState.receiptTrash||[])];
+  if(!trash.length)return;
+  const headers={Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  const left=[];
+  for(const id of trash){
+    const path=`${receiptDirPath(gh)}/${id}.bin`.split('/').map(encodeURIComponent).join('/');
+    const api=`https://api.github.com/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}/contents/${path}`;
+    try{
+      const g=await fetch(api+'?ref='+encodeURIComponent(gh.branch)+'&t='+Date.now(),{headers,cache:'no-store'});
+      if(g.status===404)continue;
+      if(!g.ok){left.push(id);continue}
+      const sha=(await g.json()).sha;
+      const d=await fetch(api,{method:'DELETE',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message:'領収書を削除 '+fmtTime(Date.now()),sha,branch:gh.branch})});
+      if(!d.ok)left.push(id);
+    }catch(_){left.push(id)}
+  }
+  appState.receiptTrash=left;
+  if(!left.length)delete appState.receiptTrash;
+}
+
+// ---- 閲覧 ----
+async function openReceiptViewer(txId,idx){
+  const t=allTransactions().find(x=>x.id===txId);if(!t)return;
+  const rs=t.receipts||[];const r=rs[idx];if(!r)return;
+  revokeReceiptUrls();
+  const head=`<div class="modal-head"><h3>領収書　<span class="note">${esc(t.date)} ${esc(t.category)} ${yen(t.amount)}</span></h3><button class="close" onclick="closeModal()">×</button></div>`;
+  const mc=document.getElementById('modalContent');
+  mc.innerHTML=head+`<div class="modal-body"><div class="empty">読み込み中…</div></div>`;
+  openModal();
+  let b;
+  try{b=await loadReceiptBlob(r)}
+  catch(e){mc.innerHTML=head+`<div class="modal-body"><div class="empty">${esc(e.message)}</div></div>`;return}
+  const url=blobUrl(b);
+  const isPdf=r.type==='application/pdf';
+  const nav=rs.length>1?rs.map((x,i)=>`<button class="btn small ${i===idx?'green':'outline'}" onclick="openReceiptViewer('${t.id}',${i})">${i+1}</button>`).join(''):'';
+  mc.innerHTML=head+`<div class="modal-body"><div class="rc-viewer">
+    ${isPdf?`<iframe src="${url}" title="${esc(r.name)}"></iframe>`:`<img src="${url}" alt="${esc(r.name)}">`}
+    ${noteHtml(t.note)}
+    <div class="rc-nav">${nav}</div>
+    <div class="note" style="text-align:center">${esc(r.name)}（${esc(fmtSize(b.size))}）</div>
+  </div></div>
+  <div class="modal-foot"><a class="btn outline" href="${url}" target="_blank" rel="noopener" style="text-decoration:none">別タブで開く</a><a class="btn green" href="${url}" download="${esc(r.name)}" style="text-decoration:none">保存</a></div>`;
 }
 
 // 席割り決定モード（seats.html）から部員名簿を参照するための窓口
