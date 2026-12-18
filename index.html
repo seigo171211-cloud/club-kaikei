@@ -135,7 +135,17 @@ tr:last-child td{border-bottom:0}
 .matrix input{width:105px;background:var(--bg);border:1px solid var(--line2);border-radius:7px;color:var(--text);padding:8px;text-align:right}
 .matrix input:focus{outline:2px solid #e3263638;border-color:var(--accent)}
 .matrix .total{font-weight:750;color:var(--text)}
-.member-admin{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px}
+.member-admin{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:12px}
+.member-admin select,.grade-select,.sort-select{background:var(--bg);border:1px solid var(--line2);color:var(--text);border-radius:8px;padding:9px 8px;outline:none}
+.grade-select{padding:6px 6px;font-size:12px}
+.sort-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;color:var(--muted)}
+.sort-select{padding:6px 8px;font-size:12px}
+.grade-badge{display:inline-block;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700;background:var(--surface3);color:var(--muted);margin-right:6px;vertical-align:1px;white-space:nowrap}
+.grade-badge.g1{background:#12301c;color:#70e492}.grade-badge.g2{background:#13283d;color:#7cc0ff}.grade-badge.g3{background:#332b12;color:#f3cb62}.grade-badge.g4{background:#3a1218;color:#ff8d97}.grade-badge.g5,.grade-badge.g6{background:#2b1a3d;color:#c9a2ff}
+body.light .grade-badge.g1{background:#e3f7e9;color:#1d7a3a}body.light .grade-badge.g2{background:#e3f0fd;color:#1d5fa3}body.light .grade-badge.g3{background:#fdf3d8;color:#8a6510}body.light .grade-badge.g4{background:#fde6e8;color:#a3172a}body.light .grade-badge.g5,body.light .grade-badge.g6{background:#efe6fb;color:#6b37a8}
+.grade-group{font-size:12px;font-weight:800;color:var(--muted);padding:14px 0 4px;border-bottom:1px solid var(--line2);letter-spacing:.05em}
+.fee-table tr.grade-row td{height:auto;background:var(--surface2);font-size:11px;font-weight:800;color:var(--muted);padding:6px 10px}
+@media(max-width:560px){.member-admin{grid-template-columns:1fr auto}.member-admin input{grid-column:1/-1}}
 .field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}
 .field label{font-size:12px;color:var(--muted)}
 .field input,.field select,.field textarea,.member-admin input{
@@ -458,7 +468,7 @@ body.on-seats .main{padding-top:10px;padding-bottom:10px}
         <button class="tab" id="ftab-second" onclick="setFeeTerm('後期')">後期</button>
       </div>
       <div class="collection-summary" id="feeSummary"></div>
-      <label class="fee-filter"><input type="checkbox" id="feeUnpaidOnly" onchange="renderFees()">未回収の部員だけ表示</label>
+      <div class="sort-bar" style="justify-content:space-between"><label class="fee-filter" style="margin:0"><input type="checkbox" id="feeUnpaidOnly" onchange="renderFees()">未回収の部員だけ表示</label><span class="member-sort-slot"></span></div>
       <div class="table-wrap" id="feeTable"></div>
     </div>
   </div>
@@ -474,6 +484,7 @@ body.on-seats .main{padding-top:10px;padding-bottom:10px}
         <button class="btn danger" onclick="deleteEvent()">削除</button>
       </div>
       <div id="eventMeta" class="note" style="margin-bottom:12px"></div>
+      <div class="sort-bar member-sort-slot"></div>
       <div class="table-wrap" id="eventTable"></div>
       <div class="event-actions edit-only" style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
         <button class="btn outline" onclick="markSelectedReimbursed(false)">未精算にする</button>
@@ -490,7 +501,9 @@ body.on-seats .main{padding-top:10px;padding-bottom:10px}
     <div class="section-head"><h2>部員管理</h2></div>
     <div class="card pad">
       <p class="note">部費回収・立替・使用履歴で選択できる部員をここで管理します。<span class="view-only">（閲覧モードでは表示のみ）</span></p>
-      <div class="member-admin"><input id="newMember" placeholder="部員名を入力" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing)addMember()"><button class="btn green" onclick="addMember()">追加</button></div>
+      <div class="member-admin"><input id="newMember" placeholder="部員名を入力" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing)addMember()"><select id="newMemberGrade" aria-label="学年"></select><button class="btn green" onclick="addMember()">追加</button></div>
+      <p class="note" id="gradeNote" style="margin-top:-4px"></p>
+      <div class="sort-bar member-sort-slot"></div>
       <div id="memberList"></div>
     </div>
   </div>
@@ -813,14 +826,14 @@ function openTransactionModal(type='expense',editId=null){
   const t=editId?data.transactions.find(x=>x.id===editId):null;
   if(t)type=t.type;
   txDraftReceipts=t?(t.receipts||[]).map(r=>({...r})):[];
-  const nameOpts=['部活会計',...data.members];
+  const nameOpts=['部活会計',...sortedMembers()];
   if(t&&t.name&&!nameOpts.includes(t.name))nameOpts.push(t.name);
   document.getElementById('modalContent').innerHTML=`<div class="modal-head"><h3>${t?'履歴を編集':(type==='expense'?'支出を追加':'収入を追加')}</h3><button class="close" onclick="closeModal()">×</button></div>
   <div class="modal-body"><div class="form-grid">
   <div class="field"><label>日付</label><input id="txDate" type="date" value="${esc(t?t.date:today())}"></div>
   <div class="field"><label>金額</label><input id="txAmount" type="number" min="0" inputmode="numeric" placeholder="例：5000" value="${t?esc(t.amount):''}"></div>
   <div class="field"><label>項目</label><input id="txCategory" placeholder="${type==='expense'?'例：大会参加費、備品代':'例：部費、寄付金'}" value="${t?esc(t.category):''}"></div>
-  <div class="field"><label>支払った／受け取った人</label><select id="txName">${nameOpts.map(m=>`<option${t&&t.name===m?' selected':''}>${esc(m)}</option>`).join('')}</select></div>
+  <div class="field"><label>支払った／受け取った人</label><select id="txName">${nameOpts.map(m=>{const g=m==='部活会計'?null:gradeOf(m);return `<option value="${esc(m)}"${t&&t.name===m?' selected':''}>${esc(m)}${g?`（${g}回生）`:''}</option>`}).join('')}</select></div>
   <div class="field full"><label>備考（品物名など）<span class="note">　1行に1品ずつ書くと一覧で見やすく表示されます</span></label><textarea id="txNote" rows="4" placeholder="例：&#10;テーピング 38mm × 6個&#10;スポーツドリンク 2L × 12本&#10;救急スプレー × 2">${t?esc(t.note||''):''}</textarea></div>
   <div class="field full"><label>領収書（画像・PDF）</label>
     <div class="rc-drop" id="rcDrop">ここに画像やPDFをドラッグ＆ドロップ<br><span class="note">スクショやコピーした画像は Ctrl+V（スマホは長押し→ペースト）で貼り付けできます</span>
@@ -864,10 +877,14 @@ function renderFees(){
   const paid=(f.paid||[]).filter(n=>data.members.includes(n)), total=data.members.length, count=paid.length;
   document.getElementById('feeSummary').innerHTML=`<div class="summary-pill">1人あたり ${yen(f.amount)}</div><div class="summary-pill">回収済み <b>${count}</b> / ${total}人</div><div class="summary-pill">回収額 <b>${yen(count*f.amount)}</b></div><div class="summary-pill">未回収 ${yen((total-count)*f.amount)}</div>`;
   const unpaidOnly=document.getElementById('feeUnpaidOnly')?.checked;
-  const rows=data.members.map((m,i)=>({m,i,on:paid.includes(m)})).filter(x=>!unpaidOnly||!x.on);
+  renderSortControls();
+  const rows=sortedMembers().map(m=>({m,i:data.members.indexOf(m),on:paid.includes(m)})).filter(x=>!unpaidOnly||!x.on);
+  let lastG;
+  const rowHtml=({m,i,on})=>{const g=gradeOf(m);let head='';if(isGroupedSort()&&g!==lastG){lastG=g;head=`<tr class="grade-row"><td colspan="4">${gradeLabel(g)}</td></tr>`}
+    return head+`<tr class="${on?'paid':''}"><td><button type="button" class="check ${on?'on':''}" data-fee-index="${i}" aria-label="${esc(m)}の回収を切替" aria-pressed="${on}">${on?'✓':''}</button></td><td class="fee-name-cell"><span class="member-name fee-name">${gradeBadge(m)}${esc(m)}</span></td><td><span class="badge ${on?'green':'yellow'}">${on?'回収済み':'未回収'}</span></td><td class="amount">${yen(f.amount)}</td></tr>`};
   document.getElementById('feeTable').innerHTML=!total?'<div class="empty">部員を登録してください。</div>'
     :!rows.length?'<div class="empty">未回収の部員はいません 🎉</div>'
-    :`<table class="fee-table"><colgroup><col class="fee-check-col"><col class="fee-member-col"><col class="fee-status-col"><col class="fee-amount-col"></colgroup><thead><tr><th>回収</th><th>部員名</th><th>回収状況</th><th class="amount">部費</th></tr></thead><tbody>${rows.map(({m,i,on})=>`<tr class="${on?'paid':''}"><td><button type="button" class="check ${on?'on':''}" data-fee-index="${i}" aria-label="${esc(m)}の回収を切替" aria-pressed="${on}">${on?'✓':''}</button></td><td class="fee-name-cell"><span class="member-name fee-name">${esc(m)}</span></td><td><span class="badge ${on?'green':'yellow'}">${on?'回収済み':'未回収'}</span></td><td class="amount">${yen(f.amount)}</td></tr>`).join('')}</tbody></table>`;
+    :`<table class="fee-table"><colgroup><col class="fee-check-col"><col class="fee-member-col"><col class="fee-status-col"><col class="fee-amount-col"></colgroup><thead><tr><th>回収</th><th>部員名</th><th>回収状況</th><th class="amount">部費</th></tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table>`;
 }
 document.addEventListener('click',e=>{
   const btn=e.target.closest&&e.target.closest('[data-fee-index]');
@@ -896,17 +913,83 @@ function saveFeeSettings(){
   data.fees.前期.amount=Math.round(a);data.fees.後期.amount=Math.round(b);closeModal();save()
 }
 
+// ===== 学年（回生） =====
+// appState.memberGrades = { 名前: { g: 回生, y: '登録した年度' } }
+// 表示する年度との差の分だけ自動で学年が上がる（例：2026年度に1回生 → 2027年度は2回生）
+const MAX_GRADE=6, SORT_KEY='clubMemberSort';
+function gradeMap(){if(!appState.memberGrades||typeof appState.memberGrades!=='object')appState.memberGrades={};return appState.memberGrades}
+function gradeOf(name,year=currentYear){
+  const e=appState&&appState.memberGrades&&appState.memberGrades[name];
+  if(!e||!Number(e.g))return null;
+  const g=Number(e.g)+(Number(year)-Number(e.y||year));
+  return g>=1?g:null;
+}
+function setGrade(name,g,year=currentYear){
+  const m=gradeMap();
+  g=Number(g);
+  if(!g)delete m[name];else m[name]={g,y:String(year)};
+}
+function gradeLabel(g){return g?`${g}回生`:'学年未設定'}
+function gradeBadge(name){const g=gradeOf(name);return g?`<span class="grade-badge g${Math.min(g,6)}">${g}回生</span>`:''}
+function gradeOptions(sel){let h=`<option value="">学年未設定</option>`;for(let i=1;i<=MAX_GRADE;i++)h+=`<option value="${i}"${Number(sel)===i?' selected':''}>${i}回生</option>`;return h}
+function getMemberSort(){try{return localStorage.getItem(SORT_KEY)||'grade-desc'}catch(_){return 'grade-desc'}}
+function setMemberSort(v){
+  try{localStorage.setItem(SORT_KEY,v)}catch(_){}
+  renderAll();
+  const sf=document.getElementById('seatsFrame');
+  try{sf&&sf.contentWindow&&sf.contentWindow.onClubMembersChanged&&sf.contentWindow.onClubMembersChanged()}catch(_){}
+}
+// 名前の配列を並び順の設定に従って並べ替える（同じ学年内は登録順）
+function sortNames(names,mode=getMemberSort()){
+  const order=new Map((appState?.memberDirectory||[]).map((n,i)=>[n,i]));
+  const ix=n=>order.has(n)?order.get(n):1e9;
+  const list=[...names];
+  if(mode==='registered')return list.sort((a,b)=>ix(a)-ix(b));
+  return list.sort((a,b)=>{
+    const ga=gradeOf(a),gb=gradeOf(b);
+    if(ga!==gb){if(ga==null)return 1;if(gb==null)return -1;return mode==='grade-asc'?ga-gb:gb-ga}
+    return ix(a)-ix(b);
+  });
+}
+function sortedMembers(){return sortNames(data.members)}
+function sortControlHtml(){
+  const v=getMemberSort();
+  return `<span>並び順</span><select class="sort-select" onchange="setMemberSort(this.value)" aria-label="部員の並び順">
+    <option value="grade-desc"${v==='grade-desc'?' selected':''}>学年順（上級生から）</option>
+    <option value="grade-asc"${v==='grade-asc'?' selected':''}>学年順（下級生から）</option>
+    <option value="registered"${v==='registered'?' selected':''}>登録順</option></select>`;
+}
+function renderSortControls(){document.querySelectorAll('.member-sort-slot').forEach(el=>{el.innerHTML=sortControlHtml();el.style.display=el.classList.contains('sort-bar')?'flex':'inline-flex';el.style.alignItems='center';el.style.gap='8px'})}
+function isGroupedSort(){return getMemberSort()!=='registered'}
+function changeMemberGrade(name,v){
+  if(!requireEdit()){renderMembers();return}
+  setGrade(name,v);save();
+  showToast(`${name}を${gradeLabel(Number(v)||null)}にしました。`,'info');
+}
+// 席割り画面（seats.html）向け
+function getClubMemberGrades(){const o={};(appState?.memberDirectory||[]).forEach(n=>{const g=gradeOf(n);if(g)o[n]=g});return o}
+function getClubMemberSort(){return getMemberSort()}
+function sortClubNames(names){return appState?sortNames(names):[...names]}
 function renderMembers(){
   const el=document.getElementById('memberList');
   if(!el)return;
-  el.innerHTML=data.members.length
-    ? data.members.map((m)=>`<div class="member-row">
+  renderSortControls();
+  const ng=document.getElementById('newMemberGrade');
+  if(ng&&!ng.options.length)ng.innerHTML=gradeOptions(1);
+  const gn=document.getElementById('gradeNote');
+  if(gn)gn.textContent=`学年は${currentYear}年度時点で表示しています。年度が変わると自動で1つ上がります（例：${currentYear}年度に1回生 → ${Number(currentYear)+1}年度は2回生）。`;
+  const list=sortedMembers();
+  let last;
+  el.innerHTML=list.length
+    ? list.map((m)=>{const g=gradeOf(m);let head='';if(isGroupedSort()&&g!==last){last=g;head=`<div class="grade-group">${gradeLabel(g)}（${list.filter(x=>gradeOf(x)===g).length}人）</div>`}
+      return head+`<div class="member-row">
         <div class="member-row-info">
-          <span class="member-name">${esc(m)}</span>
+          <span class="member-name">${gradeBadge(m)}${esc(m)}</span>
           <div class="member-meta">前期：${data.fees.前期.paid.includes(m)?'回収済み':'未回収'} / 後期：${data.fees.後期.paid.includes(m)?'回収済み':'未回収'}</div>
         </div>
+        <select class="grade-select edit-only" aria-label="${esc(m)}の学年" onchange="changeMemberGrade(${esc(JSON.stringify(m))},this.value)">${gradeOptions(g)}</select>
         <button type="button" class="btn small danger member-delete" data-member-delete="${esc(m)}">削除</button>
-      </div>`).join('')
+      </div>`}).join('')
     : '<div class="empty">まだ部員が登録されていません。</div>';
 }
 function addMember(){
@@ -914,6 +997,7 @@ function addMember(){
   normalizeMemberDirectory(appState);
   if(appState.memberDirectory.includes(name)){alert('同じ名前がすでに登録されています。');return}
   appState.memberDirectory.push(name);
+  setGrade(name,document.getElementById('newMemberGrade')?.value);
   Object.values(appState.years).forEach(y=>{y.members=[...appState.memberDirectory]});
   data=appState.years[currentYear];el.value='';save();
 }
@@ -923,6 +1007,7 @@ function removeMemberByName(name){
   if(!appState.memberDirectory.includes(name))return;
   if(!confirm(`「${name}」を部員名簿から削除しますか？\n全年度の部費回収記録からも外れます。`))return;
   appState.memberDirectory=appState.memberDirectory.filter(x=>x!==name);
+  if(appState.memberGrades)delete appState.memberGrades[name];
   Object.values(appState.years||{}).forEach(y=>{
     if(!y)return;
     y.members=Array.isArray(y.members)?y.members.filter(x=>x!==name):[];
@@ -966,7 +1051,7 @@ function confirmCreateEvent(){
   const e={
     id:uid(),name,
     columns:['ガソリン代','高速代','宿泊費','その他'],
-    rows:data.members.map(m=>({member:m,values:{},reimbursed:false}))
+    rows:sortedMembers().map(m=>({member:m,values:{},reimbursed:false}))
   };
   data.events.push(e);
   currentEventId=e.id;
@@ -978,9 +1063,10 @@ function confirmCreateEvent(){
 function createEventLegacy(){
   const name=prompt('イベント名を入力してください（例：秋季大会）','新しいイベント');
   if(!name?.trim())return;
-  const e={id:uid(),name:name.trim(),columns:['ガソリン代','高速代','宿泊費','その他'],rows:data.members.map(m=>({member:m,values:{},reimbursed:false}))};
+  const e={id:uid(),name:name.trim(),columns:['ガソリン代','高速代','宿泊費','その他'],rows:sortedMembers().map(m=>({member:m,values:{},reimbursed:false}))};
   data.events.push(e);currentEventId=e.id;save();showPage('events');
 }
+function eventRowOrder(e){const names=sortNames(e.rows.map(r=>r.member));const used=new Set();return names.map(n=>{const i=e.rows.findIndex((r,k)=>r.member===n&&!used.has(k));used.add(i);return i})}
 function selectedEvent(){return data.events.find(e=>e.id===currentEventId)}
 function renderEvents(){
   const sel=document.getElementById('eventSelect');if(!sel)return;
@@ -992,7 +1078,7 @@ function renderEvents(){
 }
 function renderEvent(){currentEventId=document.getElementById('eventSelect').value;renderEvents()}
 function eventTable(e){
-  return `<table class="matrix"><thead><tr><th>立替者</th>${e.columns.map((c,j)=>`<th>${esc(c)}<br><button class="btn small danger" onclick="removeEventColumn(${j})">削除</button></th>`).join('')}<th>合計</th><th>精算</th></tr></thead><tbody>${e.rows.map((r,i)=>{const total=e.columns.reduce((s,c)=>s+Number(r.values[c]||0),0);return `<tr><td class="member-name">${esc(r.member)}<br><button class="btn small danger" onclick="removeEventMember(${i})">立替者を削除</button></td>${e.columns.map((c,j)=>`<td><input type="number" min="0" inputmode="numeric" ${editMode?'':'readonly'} value="${r.values[c]||''}" placeholder="0" data-row="${i}" data-col="${j}" onchange="setCell(${i},${j},this.value)"></td>`).join('')}<td class="amount total" id="evRowTotal${i}">${yen(total)}</td><td><button class="check ${r.reimbursed?'on':''}" onclick="toggleReimbursed(${i})">${r.reimbursed?'✓':''}</button></td></tr>`}).join('')}</tbody><tfoot><tr><th>項目合計</th>${e.columns.map((c,j)=>`<th class="amount" id="evColTotal${j}">${yen(e.rows.reduce((s,r)=>s+Number(r.values[c]||0),0))}</th>`).join('')}<th class="amount" id="evGrandTotal">${yen(e.rows.reduce((s,r)=>s+e.columns.reduce((a,c)=>a+Number(r.values[c]||0),0),0))}</th><th></th></tr></tfoot></table>`;
+  return `<table class="matrix"><thead><tr><th>立替者</th>${e.columns.map((c,j)=>`<th>${esc(c)}<br><button class="btn small danger" onclick="removeEventColumn(${j})">削除</button></th>`).join('')}<th>合計</th><th>精算</th></tr></thead><tbody>${eventRowOrder(e).map(i=>{const r=e.rows[i];const total=e.columns.reduce((s,c)=>s+Number(r.values[c]||0),0);return `<tr><td class="member-name">${gradeBadge(r.member)}${esc(r.member)}<br><button class="btn small danger" onclick="removeEventMember(${i})">立替者を削除</button></td>${e.columns.map((c,j)=>`<td><input type="number" min="0" inputmode="numeric" ${editMode?'':'readonly'} value="${r.values[c]||''}" placeholder="0" data-row="${i}" data-col="${j}" onchange="setCell(${i},${j},this.value)"></td>`).join('')}<td class="amount total" id="evRowTotal${i}">${yen(total)}</td><td><button class="check ${r.reimbursed?'on':''}" onclick="toggleReimbursed(${i})">${r.reimbursed?'✓':''}</button></td></tr>`}).join('')}</tbody><tfoot><tr><th>項目合計</th>${e.columns.map((c,j)=>`<th class="amount" id="evColTotal${j}">${yen(e.rows.reduce((s,r)=>s+Number(r.values[c]||0),0))}</th>`).join('')}<th class="amount" id="evGrandTotal">${yen(e.rows.reduce((s,r)=>s+e.columns.reduce((a,c)=>a+Number(r.values[c]||0),0),0))}</th><th></th></tr></tfoot></table>`;
 }
 function setCell(i,j,v){
   const e=selectedEvent();if(!e||!e.rows[i]||e.columns[j]===undefined)return;
@@ -1015,9 +1101,9 @@ function addEventColumn(){const e=selectedEvent();if(!e){alert('先にイベン�
 function removeEventColumn(i){const e=selectedEvent();if(!e||e.columns[i]===undefined)return;const name=e.columns[i];if(!confirm(`費目「${name}」を削除しますか？\n入力済みの金額も合計から外れます。`))return;e.columns.splice(i,1);save();showToast(`費目「${name}」を削除しました。`)}
 function addEventMember(){
   const e=selectedEvent();if(!e){alert('先にイベントを追加してください。');return}
-  const choices=data.members.filter(m=>!e.rows.some(r=>r.member===m));
+  const choices=sortedMembers().filter(m=>!e.rows.some(r=>r.member===m));
   if(!choices.length){alert('追加できる部員がいません。');return}
-  const name=prompt('追加する部員名\n\n'+choices.join(' / '),choices[0]);if(!name||!choices.includes(name))return alert('部員一覧に登録されている名前を入力してください。');
+  const name=prompt('追加する部員名\n\n'+choices.map(m=>{const g=gradeOf(m);return g?`${m}（${g}回生）`:m}).join(' / '),choices[0]);if(!name||!choices.includes(name))return alert('部員一覧に登録されている名前を入力してください。');
   e.rows.push({member:name,values:{},reimbursed:false});save()
 }
 function removeEventMember(i){
